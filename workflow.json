@@ -1,0 +1,1221 @@
+{
+  "name": "AI-Powered Support Ticket Triage & Escalation",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "01a227e4-7a8b-4120-b288-9ad553b37dfc",
+      "name": "Manual Trigger (Test Run)",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        160
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "{\"tickets\": [{\"ticket_id\": \"TCK-4001\", \"test_type\": \"live_ai\", \"customer_name\": \"Synthetic KB Customer\", \"customer_tier\": \"Standard\", \"subject\": \"Where can I download my past invoices?\", \"body\": \"Hi, our accountant needs PDF copies of our invoices from the last few months. Where do I find and download them? Thanks!\"}, {\"ticket_id\": \"TCK-4002\", \"test_type\": \"live_ai\", \"customer_name\": \"Synthetic No-KB Customer\", \"customer_tier\": \"Standard\", \"subject\": \"Do you offer a student discount?\", \"body\": \"Hello, I am a university student and would like to know whether you offer a student discount or educational pricing on the Standard plan. Thank you!\"}]}",
+        "options": {}
+      },
+      "id": "bad8adf2-8fe7-46f9-841e-b8debbb44939",
+      "name": "Synthetic Support Tickets",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        288,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "tickets",
+        "options": {}
+      },
+      "id": "f83c34a8-cc00-47f3-9540-eae434b1a84e",
+      "name": "Split Tickets Into Items",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1.1,
+      "position": [
+        512,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Analyze this customer support ticket.\n\nTicket ID: {{ $json.ticket_id }}\nCustomer tier: {{ $json.customer_tier }}\nSubject: {{ $json.subject }}\nBody: {{ $json.body }}",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You are a support ticket triage analyst. Return JSON only. Fields: category (billing | account | technical | security | general), customer_intent (short phrase), sentiment (positive | neutral | negative | angry), urgency (low | medium | high | critical), business_impact (business_critical | significant | moderate | minor), confidence (number 0 to 1: how sure you are of the whole classification and route), route (exactly one of: routine = simple how-to / account / billing questions answerable from help articles; technical = complex technical issue needing a technical support team; critical = critical incident, security breach, legal / regulatory / safety or other sensitive case), technical_team (for route technical choose one of: API & Integrations, Platform Infrastructure, Data & Analytics, Mobile & Client Apps; otherwise \"none\"), ticket_summary (2 sentences max), recommended_action (one concrete next step for staff), escalation_reason (why this route was chosen, or \"None\" for routine).\nRULES:\n1. urgency and business_impact describe OPERATIONAL impact only: outage scope, number of users or orders affected, revenue loss, SLA exposure, data or security exposure. They must be derived from the facts reported, NEVER from tone, anger, politeness or sentiment. Record tone only in sentiment.\n2. business_impact: business_critical = a production system is down or core revenue or operations are blocked; significant = a major feature is degraded for many users; moderate = limited impact with a workaround; minor = cosmetic, how-to or no operational impact.\n3. Any possible security incident (unrecognized logins, suspected compromise, data exposure, phishing), even when unconfirmed or incomplete, must use category security and route critical.\n4. Vague tickets with no identifiable problem must get confidence below 0.5. Never guess.\n5. Be honest with confidence: use low values when the ticket is ambiguous or mixes topics."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "77598887-dc13-497f-8f47-ec7f1efc3380",
+      "name": "AI Classify Ticket",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        816,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gpt-6.2-sol"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "6beb7521-ef4f-4ab0-97c7-c6302a9562d6",
+      "name": "Classifier AI Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        832,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\"category\":\"billing\",\"customer_intent\":\"Update billing address\",\"sentiment\":\"neutral\",\"urgency\":\"low\",\"business_impact\":\"minor\",\"confidence\":0.92,\"route\":\"routine\",\"technical_team\":\"none\",\"ticket_summary\":\"Customer wants to change the billing address on future invoices.\",\"recommended_action\":\"Share self-service instructions for updating billing details.\",\"escalation_reason\":\"None\"}"
+      },
+      "id": "c9dbe5fb-8931-4ac2-8f21-5d1497fb57bf",
+      "name": "Classification Schema",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        960,
+        528
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "ticket_id",
+              "type": "string",
+              "value": "={{ $('Split Tickets Into Items').item.json.ticket_id }}"
+            },
+            {
+              "id": "a0",
+              "name": "test_type",
+              "type": "string",
+              "value": "={{ $('Split Tickets Into Items').item.json.test_type }}"
+            },
+            {
+              "id": "a2",
+              "name": "subject",
+              "type": "string",
+              "value": "={{ $('Split Tickets Into Items').item.json.subject }}"
+            },
+            {
+              "id": "a3",
+              "name": "ticket_body",
+              "type": "string",
+              "value": "={{ $('Split Tickets Into Items').item.json.body }}"
+            },
+            {
+              "id": "a4",
+              "name": "category",
+              "type": "string",
+              "value": "={{ String($json.output.category).toLowerCase() }}"
+            },
+            {
+              "id": "a5",
+              "name": "customer_intent",
+              "type": "string",
+              "value": "={{ $json.output.customer_intent }}"
+            },
+            {
+              "id": "a6",
+              "name": "sentiment",
+              "type": "string",
+              "value": "={{ String($json.output.sentiment).toLowerCase() }}"
+            },
+            {
+              "id": "a7",
+              "name": "urgency",
+              "type": "string",
+              "value": "={{ String($json.output.urgency).toLowerCase() }}"
+            },
+            {
+              "id": "b1",
+              "name": "business_impact",
+              "type": "string",
+              "value": "={{ String($json.output.business_impact).toLowerCase() }}"
+            },
+            {
+              "id": "b2",
+              "name": "impact_valid",
+              "type": "boolean",
+              "value": "={{ [\"business_critical\", \"significant\", \"moderate\", \"minor\"].includes(String($json.output.business_impact).toLowerCase()) }}"
+            },
+            {
+              "id": "a8",
+              "name": "priority",
+              "type": "string",
+              "value": "={{ (() => { const m = { business_critical: \"P1\", significant: \"P2\", moderate: \"P3\", minor: \"P4\" }; const p = m[String($json.output.business_impact).toLowerCase()] || \"P3\"; return String($json.output.category).toLowerCase() === \"security\" && p > \"P2\" ? \"P2\" : p; })() }}"
+            },
+            {
+              "id": "b3",
+              "name": "tone_handling",
+              "type": "string",
+              "value": "={{ [\"angry\", \"negative\"].includes(String($json.output.sentiment).toLowerCase()) ? \"Upset customer: acknowledge frustration and give frequent updates. Tone does not change priority.\" : \"Standard tone.\" }}"
+            },
+            {
+              "id": "a9",
+              "name": "confidence",
+              "type": "number",
+              "value": "={{ Number.isFinite(Number($json.output.confidence)) ? Number($json.output.confidence) : 0 }}"
+            },
+            {
+              "id": "a10",
+              "name": "route",
+              "type": "string",
+              "value": "={{ String($json.output.route).toLowerCase() }}"
+            },
+            {
+              "id": "a11",
+              "name": "technical_team",
+              "type": "string",
+              "value": "={{ $json.output.technical_team }}"
+            },
+            {
+              "id": "a12",
+              "name": "ticket_summary",
+              "type": "string",
+              "value": "={{ $json.output.ticket_summary }}"
+            },
+            {
+              "id": "a13",
+              "name": "recommended_action",
+              "type": "string",
+              "value": "={{ $json.output.recommended_action }}"
+            },
+            {
+              "id": "a14",
+              "name": "escalation_reason",
+              "type": "string",
+              "value": "={{ $json.output.escalation_reason }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b8e36f0c-4a40-46c9-92fb-b0dbfcc1f007",
+      "name": "Normalize Classification",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        1168,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "or",
+          "options": {
+            "caseSensitive": false,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.category }}",
+              "rightValue": "security",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "leftValue": "={{ $json.priority }}",
+              "rightValue": "P1",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "leftValue": "={{ $json.business_impact }}",
+              "rightValue": "business_critical",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "leftValue": "={{ $json.urgency }}",
+              "rightValue": "critical",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "leftValue": "={{ $json.route }}",
+              "rightValue": "critical",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "7042265f-50d1-4146-b735-465f1d50634b",
+      "name": "Override: Security / P1 / Business-Critical?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1344,
+        304
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "c1",
+              "name": "route_path",
+              "type": "string",
+              "value": "critical_escalation"
+            },
+            {
+              "id": "c2",
+              "name": "routing_destination",
+              "type": "string",
+              "value": "Immediate Human Review - Escalation Manager"
+            },
+            {
+              "id": "c5",
+              "name": "decision_basis",
+              "type": "string",
+              "value": "={{ \"deterministic_override: \" + [$json.category === \"security\" ? \"security category\" : \"\", $json.priority === \"P1\" ? \"P1 priority\" : \"\", $json.business_impact === \"business_critical\" ? \"business-critical impact\" : \"\", $json.urgency === \"critical\" ? \"critical urgency\" : \"\", $json.route === \"critical\" ? \"AI critical route\" : \"\"].filter(Boolean).join(\", \") }}"
+            },
+            {
+              "id": "c3",
+              "name": "escalation_reason",
+              "type": "string",
+              "value": "={{ \"Escalated immediately by deterministic rule regardless of AI confidence (\" + $json.confidence + \") or AI suggested route (\" + $json.route + \"). AI note: \" + $json.escalation_reason }}"
+            },
+            {
+              "id": "c4",
+              "name": "suggested_response",
+              "type": "string",
+              "value": ""
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "9855ca3f-f583-45a9-a6f1-2e2703a008f4",
+      "name": "Route: Immediate Human Escalation",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2416,
+        448
+      ]
+    },
+    {
+      "parameters": {
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": ""
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "ticket_id": "={{ $json.ticket_id }}",
+            "subject": "={{ $json.subject }}",
+            "category": "={{ $json.category }}",
+            "customer_intent": "={{ $json.customer_intent }}",
+            "sentiment": "={{ $json.sentiment }}",
+            "urgency": "={{ $json.urgency }}",
+            "priority": "={{ $json.priority }}",
+            "business_impact": "={{ $json.business_impact }}",
+            "confidence": "={{ $json.confidence }}",
+            "route_path": "={{ $json.route_path }}",
+            "routing_destination": "={{ $json.routing_destination }}",
+            "decision_basis": "={{ $json.decision_basis }}",
+            "tone_handling": "={{ $json.tone_handling }}",
+            "ticket_summary": "={{ $json.ticket_summary }}",
+            "recommended_action": "={{ $json.recommended_action }}",
+            "escalation_reason": "={{ $json.escalation_reason }}",
+            "suggested_response": "={{ $json.suggested_response }}",
+            "test_type": "={{ $json.test_type }}",
+            "processed_at": "={{ $now.toISO() }}"
+          },
+          "schema": [
+            {
+              "id": "ticket_id",
+              "displayName": "ticket_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "subject",
+              "displayName": "subject",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "category",
+              "displayName": "category",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "customer_intent",
+              "displayName": "customer_intent",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "sentiment",
+              "displayName": "sentiment",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "urgency",
+              "displayName": "urgency",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "priority",
+              "displayName": "priority",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "business_impact",
+              "displayName": "business_impact",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "confidence",
+              "displayName": "confidence",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "route_path",
+              "displayName": "route_path",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "routing_destination",
+              "displayName": "routing_destination",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "decision_basis",
+              "displayName": "decision_basis",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tone_handling",
+              "displayName": "tone_handling",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "ticket_summary",
+              "displayName": "ticket_summary",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "recommended_action",
+              "displayName": "recommended_action",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "escalation_reason",
+              "displayName": "escalation_reason",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "suggested_response",
+              "displayName": "suggested_response",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "test_type",
+              "displayName": "test_type",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "processed_at",
+              "displayName": "processed_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "dfb624db-46d6-47ff-af86-c437463eb3a7",
+      "name": "Record Triage Result (QA Log)",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        2848,
+        336
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "or",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.confidence }}",
+              "rightValue": 0.75,
+              "operator": {
+                "type": "number",
+                "operation": "lt"
+              }
+            },
+            {
+              "leftValue": "={{ $json.impact_valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "false",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "939e4ee3-1bdf-49be-af20-3323c14bd35e",
+      "name": "Needs Human Review? (low confidence or unclear)",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        1808,
+        -32
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "h1",
+              "name": "route_path",
+              "type": "string",
+              "value": "={{ $json.confidence < 0.75 ? \"human_review_low_confidence\" : \"human_review_unrecognized_classification\" }}"
+            },
+            {
+              "id": "h2",
+              "name": "routing_destination",
+              "type": "string",
+              "value": "Human Support Agent Queue"
+            },
+            {
+              "id": "h6",
+              "name": "decision_basis",
+              "type": "string",
+              "value": "={{ $json.confidence < 0.75 ? \"low_confidence_gate\" : \"unrecognized_classification_default\" }}"
+            },
+            {
+              "id": "h3",
+              "name": "escalation_reason",
+              "type": "string",
+              "value": "={{ $json.confidence < 0.75 ? \"AI confidence \" + $json.confidence + \" is below the 0.75 threshold; automated decision withheld. AI note: \" + $json.escalation_reason : \"AI returned an unrecognized route or impact classification (route: \" + $json.route + \", impact: \" + $json.business_impact + \"); defaulting to human review.\" }}"
+            },
+            {
+              "id": "h4",
+              "name": "recommended_action",
+              "type": "string",
+              "value": "={{ \"Human agent to review and classify manually. AI suggestion: \" + $json.recommended_action }}"
+            },
+            {
+              "id": "h5",
+              "name": "suggested_response",
+              "type": "string",
+              "value": ""
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "cd500663-cb5c-4bcc-9469-52eef053698a",
+      "name": "Route: Human Agent Queue (default)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2416,
+        -128
+      ]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "combinator": "and",
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "routine",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Routine inquiry"
+            },
+            {
+              "conditions": {
+                "combinator": "and",
+                "options": {
+                  "caseSensitive": false,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 1
+                },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.route }}",
+                    "rightValue": "technical",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Complex technical"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "Unrecognized route"
+        }
+      },
+      "id": "b56a2986-8e8b-4df9-8667-f3b322471dff",
+      "name": "Route by AI Path",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.5,
+      "position": [
+        2032,
+        48
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Ticket subject: {{ $json.subject }}\nTicket body: {{ $json.ticket_body }}\n\nDo the approved knowledge articles FULLY answer every question in this ticket?",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You check knowledge base coverage. Return JSON only: covered (true only if the approved articles below fully answer every question in the ticket, otherwise false), article_id (best matching article or \"none\"), reason (one sentence). If anything asked is not explicitly stated in the articles (fees, rates, currencies, policies, timelines), covered must be false.\n\nAPPROVED KNOWLEDGE CONTENT\n[KB-101 Update billing details] Go to Settings > Billing > Billing details, click Edit, change the company name or address, and save. The new details apply to invoices issued after the change; past invoices cannot be edited, but a copy can be re-issued by Billing on request.\n[KB-102 Reset password] On the sign-in page choose \"Forgot password\", enter your email, and follow the link sent to you (valid 60 minutes).\n[KB-103 Download invoices] Settings > Billing > Invoice history lists all invoices as PDF downloads.\n[KB-104 Change plan] Settings > Billing > Plan lets account owners upgrade or downgrade; changes take effect on the next billing cycle."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "c5675939-4021-4569-b195-ab856cd138ad",
+      "name": "AI Check KB Coverage",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        2320,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gpt-6.2-sol"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "bde1214d-f812-4c70-9469-4e18fc6bc135",
+      "name": "KB Coverage AI Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        2336,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\"covered\":true,\"article_id\":\"KB-101\",\"reason\":\"KB-101 fully answers how to change the billing address.\"}"
+      },
+      "id": "690b0aed-cae3-4f1c-a2aa-d50ceae56b5f",
+      "name": "KB Coverage Schema",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        2464,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "combinator": "and",
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.output.covered === true || String($json.output.covered).toLowerCase() === \"true\" }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "47e9afb6-673c-4052-bda3-68e07a6dcb8a",
+      "name": "KB Covers Question?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.4,
+      "position": [
+        2672,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Ticket subject: {{ $('Normalize Classification').item.json.subject }}\nTicket body: {{ $('Normalize Classification').item.json.ticket_body }}\nCustomer intent: {{ $('Normalize Classification').item.json.customer_intent }}\n\nWrite the suggested self-service reply.",
+        "messages": {
+          "messageValues": [
+            {
+              "message": "You draft suggested replies for support agents. Use ONLY the approved knowledge content below. If the content does not fully answer the question, reply with exactly NO_KB_ANSWER and nothing else. Never guess and never invent policies, steps, prices, fees, features or links. This is a draft; it will not be sent.\n\nAPPROVED KNOWLEDGE CONTENT\n[KB-101 Update billing details] Go to Settings > Billing > Billing details, click Edit, change the company name or address, and save. The new details apply to invoices issued after the change; past invoices cannot be edited, but a copy can be re-issued by Billing on request.\n[KB-102 Reset password] On the sign-in page choose \"Forgot password\", enter your email, and follow the link sent to you (valid 60 minutes).\n[KB-103 Download invoices] Settings > Billing > Invoice history lists all invoices as PDF downloads.\n[KB-104 Change plan] Settings > Billing > Plan lets account owners upgrade or downgrade; changes take effect on the next billing cycle."
+            }
+          ]
+        },
+        "batching": {}
+      },
+      "id": "17916147-b209-44d1-a993-e4e8c685cdda",
+      "name": "AI Draft Self-Service Reply",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        2896,
+        208
+      ]
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "id",
+          "value": "gpt-6.2-sol"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "id": "afbb473d-19f3-435a-85ae-9f099cfa5679",
+      "name": "Reply Drafting AI Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        2976,
+        432
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "raw",
+        "jsonOutput": "={{ Object.assign({}, $(\"Normalize Classification\").item.json, (($json.text || \"\").trim() === \"\" || ($json.text || \"\").includes(\"NO_KB_ANSWER\")) ? { route_path: \"human_review_no_kb_answer\", routing_destination: \"Human Support Agent Queue\", suggested_response: \"\", decision_basis: \"kb_gap_human_review\", recommended_action: \"Human agent to answer manually; no approved knowledge article covers this question.\", escalation_reason: \"No approved knowledge article answers this question; AI draft withheld to avoid inventing an answer.\" } : { route_path: \"routine_self_service\", routing_destination: \"Self-Service Response (draft, not sent)\", suggested_response: $json.text, decision_basis: \"kb_covered_draft\", escalation_reason: \"None - routine inquiry handled with approved knowledge content\" }) }}",
+        "options": {}
+      },
+      "id": "b2de118b-5700-44c1-9437-cdb07d099515",
+      "name": "Route: Self-Service Draft (Routine)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        3248,
+        320
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "t1",
+              "name": "route_path",
+              "type": "string",
+              "value": "technical_support"
+            },
+            {
+              "id": "t2",
+              "name": "routing_destination",
+              "type": "string",
+              "value": "={{ \"Technical Support - \" + $json.technical_team }}"
+            },
+            {
+              "id": "t5",
+              "name": "decision_basis",
+              "type": "string",
+              "value": "ai_route_technical"
+            },
+            {
+              "id": "t3",
+              "name": "escalation_reason",
+              "type": "string",
+              "value": "={{ \"Complex technical issue requiring specialist investigation. \" + $json.escalation_reason }}"
+            },
+            {
+              "id": "t4",
+              "name": "suggested_response",
+              "type": "string",
+              "value": ""
+            }
+          ]
+        },
+        "includeOtherFields": true,
+        "options": {}
+      },
+      "id": "02068398-bce4-419c-92af-196339a363c4",
+      "name": "Route: Technical Support Team",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        2416,
+        256
+      ]
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Manual Trigger (Test Run)": {
+      "main": [
+        [
+          {
+            "node": "Synthetic Support Tickets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Synthetic Support Tickets": {
+      "main": [
+        [
+          {
+            "node": "Split Tickets Into Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split Tickets Into Items": {
+      "main": [
+        [
+          {
+            "node": "AI Classify Ticket",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Classify Ticket": {
+      "main": [
+        [
+          {
+            "node": "Normalize Classification",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classifier AI Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Classify Ticket",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classification Schema": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Classify Ticket",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Classification": {
+      "main": [
+        [
+          {
+            "node": "Override: Security / P1 / Business-Critical?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Override: Security / P1 / Business-Critical?": {
+      "main": [
+        [
+          {
+            "node": "Route: Immediate Human Escalation",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Needs Human Review? (low confidence or unclear)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route: Immediate Human Escalation": {
+      "main": [
+        [
+          {
+            "node": "Record Triage Result (QA Log)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Needs Human Review? (low confidence or unclear)": {
+      "main": [
+        [
+          {
+            "node": "Route: Human Agent Queue (default)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route by AI Path",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route: Human Agent Queue (default)": {
+      "main": [
+        [
+          {
+            "node": "Record Triage Result (QA Log)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route by AI Path": {
+      "main": [
+        [
+          {
+            "node": "AI Check KB Coverage",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route: Technical Support Team",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route: Human Agent Queue (default)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Check KB Coverage": {
+      "main": [
+        [
+          {
+            "node": "KB Covers Question?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "KB Coverage AI Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Check KB Coverage",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "KB Coverage Schema": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Check KB Coverage",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "KB Covers Question?": {
+      "main": [
+        [
+          {
+            "node": "AI Draft Self-Service Reply",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Route: Self-Service Draft (Routine)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Draft Self-Service Reply": {
+      "main": [
+        [
+          {
+            "node": "Route: Self-Service Draft (Routine)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reply Drafting AI Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Draft Self-Service Reply",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route: Self-Service Draft (Routine)": {
+      "main": [
+        [
+          {
+            "node": "Record Triage Result (QA Log)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route: Technical Support Team": {
+      "main": [
+        [
+          {
+            "node": "Record Triage Result (QA Log)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "nodeGroups": [
+    {
+      "id": "b5cb760f-d366-4d5f-b43f-f423c3eb5ed4",
+      "name": "Ticket Intake",
+      "nodeIds": [
+        "bad8adf2-8fe7-46f9-841e-b8debbb44939",
+        "f83c34a8-cc00-47f3-9540-eae434b1a84e"
+      ],
+      "description": "Starts on manual run and loads synthetic test tickets one by one. No real customer data."
+    },
+    {
+      "id": "f3b9bb36-e80c-4f16-8d4b-a5ceffa9cb90",
+      "name": "AI Classification",
+      "nodeIds": [
+        "77598887-dc13-497f-8f47-ec7f1efc3380",
+        "6beb7521-ef4f-4ab0-97c7-c6302a9562d6",
+        "c9dbe5fb-8931-4ac2-8f21-5d1497fb57bf",
+        "b8e36f0c-4a40-46c9-92fb-b0dbfcc1f007"
+      ],
+      "description": "AI reads each ticket; priority is derived from business impact, never from tone."
+    },
+    {
+      "id": "f3d2d53d-1571-42d3-98a2-898797f2f34e",
+      "name": "Risk & Confidence Assessment",
+      "nodeIds": [
+        "7042265f-50d1-4146-b735-465f1d50634b"
+      ],
+      "description": "Rules escalate security, P1 and business-critical tickets whatever the AI confidence; the rest continue."
+    },
+    {
+      "id": "e5ba4cc2-6cad-4ecd-a064-d5a152c8117c",
+      "name": "Knowledge-Based Response",
+      "nodeIds": [
+        "c5675939-4021-4569-b195-ab856cd138ad",
+        "bde1214d-f812-4c70-9469-4e18fc6bc135",
+        "690b0aed-cae3-4f1c-a2aa-d50ceae56b5f",
+        "47e9afb6-673c-4052-bda3-68e07a6dcb8a",
+        "17916147-b209-44d1-a993-e4e8c685cdda",
+        "afbb473d-19f3-435a-85ae-9f099cfa5679",
+        "b2de118b-5700-44c1-9437-cdb07d099515"
+      ],
+      "description": "Routine tickets only: drafts a reply if approved articles cover it, otherwise hands off to a human. Nothing is sent."
+    },
+    {
+      "id": "385ac331-a7e6-4324-aac9-e6893a8d1f70",
+      "name": "QA & Reporting",
+      "nodeIds": [
+        "dfb624db-46d6-47ff-af86-c437463eb3a7"
+      ],
+      "description": "Writes classification, route, decision basis and test type to the QA log."
+    }
+  ],
+  "tags": []
+}
